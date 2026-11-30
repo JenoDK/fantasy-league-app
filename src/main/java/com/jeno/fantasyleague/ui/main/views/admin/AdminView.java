@@ -1,7 +1,10 @@
 package com.jeno.fantasyleague.ui.main.views.admin;
 
 import com.jeno.fantasyleague.backend.data.service.repo.reminder.ReminderEmailService;
+import com.jeno.fantasyleague.backend.data.service.repo.weeklywinner.WeeklyWinnerService;
 import com.jeno.fantasyleague.backend.model.League;
+import com.jeno.fantasyleague.backend.model.User;
+import com.jeno.fantasyleague.security.SecurityHolder;
 import com.jeno.fantasyleague.ui.common.field.CustomButton;
 import com.jeno.fantasyleague.ui.main.views.league.SingleLeagueServiceProvider;
 import com.vaadin.flow.component.icon.VaadinIcon;
@@ -22,6 +25,8 @@ public class AdminView {
 
 	private final SingleLeagueServiceProvider singleLeagueServiceProvider;
 	private final ReminderEmailService reminderEmailService;
+	private final WeeklyWinnerService weeklyWinnerService;
+	private final SecurityHolder securityHolder;
 
 	private boolean init = false;
 
@@ -31,9 +36,12 @@ public class AdminView {
 	private AdminTabs adminTabs;
 
 	@Autowired
-	public AdminView(SingleLeagueServiceProvider singleLeagueServiceProvider, ReminderEmailService reminderEmailService) {
+	public AdminView(SingleLeagueServiceProvider singleLeagueServiceProvider, ReminderEmailService reminderEmailService,
+			WeeklyWinnerService weeklyWinnerService, SecurityHolder securityHolder) {
 		this.singleLeagueServiceProvider = singleLeagueServiceProvider;
 		this.reminderEmailService = reminderEmailService;
+		this.weeklyWinnerService = weeklyWinnerService;
+		this.securityHolder = securityHolder;
 	}
 
 	private void initLayout(Optional<League> optionalLeague) {
@@ -49,18 +57,21 @@ public class AdminView {
 		adminTabs = new AdminTabs(optionalLeague, singleLeagueServiceProvider, main);
 
 		rootLayout.setDefaultHorizontalComponentAlignment(FlexComponent.Alignment.CENTER);
-		rootLayout.add(createReminderTriggers(), adminTabs, main);
+		rootLayout.add(createReminderTriggers(optionalLeague), adminTabs, main);
 
 		init = true;
 	}
 
-	private HorizontalLayout createReminderTriggers() {
+	private HorizontalLayout createReminderTriggers(Optional<League> optionalLeague) {
 		CustomButton stockReminders = new CustomButton("Send stock reminders", VaadinIcon.BELL.create());
 		stockReminders.addClickListener(event -> runReminders("Stock reminders", reminderEmailService::sendStockReminders));
 		CustomButton predictionReminders = new CustomButton("Send prediction reminders", VaadinIcon.BELL.create());
 		predictionReminders.addClickListener(event -> runReminders("Prediction reminders", reminderEmailService::sendPredictionReminders));
 
-		HorizontalLayout triggers = new HorizontalLayout(stockReminders, predictionReminders);
+		CustomButton weeklyEmailTest = new CustomButton("Send test weekly email to me", VaadinIcon.ENVELOPE.create());
+		weeklyEmailTest.addClickListener(event -> sendTestWeeklyEmail(optionalLeague));
+
+		HorizontalLayout triggers = new HorizontalLayout(stockReminders, predictionReminders, weeklyEmailTest);
 		triggers.setPadding(true);
 		return triggers;
 	}
@@ -71,6 +82,23 @@ public class AdminView {
 			Notification.show(label + " sent");
 		} catch (Exception e) {
 			Notification.show(label + " failed: " + e.getMessage());
+		}
+	}
+
+	private void sendTestWeeklyEmail(Optional<League> optionalLeague) {
+		if (optionalLeague.isEmpty()) {
+			Notification.show("No league to send a test weekly email for");
+			return;
+		}
+		User me = securityHolder.getUser();
+		try {
+			if (weeklyWinnerService.sendTestEmail(optionalLeague.get(), me)) {
+				Notification.show("Test weekly email sent to " + me.getEmail());
+			} else {
+				Notification.show("Nobody has scored yet, so there is no weekly email to send");
+			}
+		} catch (Exception e) {
+			Notification.show("Test weekly email failed: " + e.getMessage());
 		}
 	}
 

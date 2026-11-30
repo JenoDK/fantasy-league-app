@@ -107,17 +107,30 @@ public class WeeklyWinnerServiceImpl implements WeeklyWinnerService {
 		leagues.forEach(this::recordForLeague);
 	}
 
+	@Override
+	public boolean sendTestEmail(League league, User recipient) {
+		List<UserLeagueScore> scores = leagueService.getTotalLeagueScores(league);
+		double topScore = topScore(scores);
+		if (topScore <= 0.0) {
+			return false;
+		}
+		Set<User> winners = winners(scores, topScore);
+		// Nothing is saved, so count this send as the next week on top, like the real Sunday run would.
+		int weeksOnTop = consecutiveRecordsWithWinners(league, winners) + 1;
+		WeeklyEmail email = buildEmail(league, winners, topScore, weeksOnTop);
+		emailService.sendHtmlEmail("[TEST] " + email.subject(), email.plainTextBody(), email.htmlBody(), recipient);
+		LOG.info("Sent test weekly winner email for league '{}' to {}", league.getName(), recipient.getUsername());
+		return true;
+	}
+
 	private void recordForLeague(League league) {
 		List<UserLeagueScore> scores = leagueService.getTotalLeagueScores(league);
-		double topScore = scores.stream().mapToDouble(this::totalScore).max().orElse(0.0);
+		double topScore = topScore(scores);
 		if (topScore <= 0.0) {
 			// Nobody has scored yet (e.g. before the tournament) - nothing meaningful to announce.
 			return;
 		}
-		Set<User> winners = scores.stream()
-				.filter(score -> totalScore(score) >= topScore - TIE_EPSILON)
-				.map(UserLeagueScore::getUser)
-				.collect(Collectors.toSet());
+		Set<User> winners = winners(scores, topScore);
 
 		WeeklyWinner weeklyWinner = new WeeklyWinner();
 		weeklyWinner.setLeague(league);
@@ -128,13 +141,25 @@ public class WeeklyWinnerServiceImpl implements WeeklyWinnerService {
 		LOG.info("Weekly winner for league '{}': {} with {} points", league.getName(),
 				winners.stream().map(User::getUsername).collect(Collectors.joining(", ")), topScore);
 
-		emailAllMembers(league, winners, topScore, weeksOnTop(league, winners));
+		// The record just saved is included in the count, so this is always at least 1.
+		emailAllMembers(league, buildEmail(league, winners, topScore, consecutiveRecordsWithWinners(league, winners)));
+	}
+
+	private double topScore(List<UserLeagueScore> scores) {
+		return scores.stream().mapToDouble(this::totalScore).max().orElse(0.0);
+	}
+
+	private Set<User> winners(List<UserLeagueScore> scores, double topScore) {
+		return scores.stream()
+				.filter(score -> totalScore(score) >= topScore - TIE_EPSILON)
+				.map(UserLeagueScore::getUser)
+				.collect(Collectors.toSet());
 	}
 
 	/**
-	 * Number of consecutive weekly records (including the one just saved) with exactly the same winners.
+	 * Number of consecutive weekly records, newest first, with exactly the same winners.
 	 */
-	private int weeksOnTop(League league, Set<User> winners) {
+	private int consecutiveRecordsWithWinners(League league, Set<User> winners) {
 		Set<Long> winnerIds = userIds(winners);
 		int weeks = 0;
 		for (WeeklyWinner record : weeklyWinnerRepository.findByLeagueOrderByIdDesc(league)) {
@@ -143,14 +168,17 @@ public class WeeklyWinnerServiceImpl implements WeeklyWinnerService {
 			}
 			weeks++;
 		}
-		return Math.max(weeks, 1);
+		return weeks;
 	}
 
 	private Set<Long> userIds(Set<User> users) {
 		return users.stream().map(User::getId).collect(Collectors.toSet());
 	}
 
-	private void emailAllMembers(League league, Set<User> winners, double topScore, int weeksOnTop) {
+	private record WeeklyEmail(String subject, String plainTextBody, String htmlBody) {
+	}
+
+	private WeeklyEmail buildEmail(League league, Set<User> winners, double topScore, int weeksOnTop) {
 		String names = winners.stream().map(User::getUsername).sorted().collect(Collectors.joining(" & "));
 		String scoreText = topScore == Math.floor(topScore) ? String.valueOf((long) topScore) : String.valueOf(topScore);
 		LocalDate today = LocalDate.now(ZoneId.of("Europe/Brussels"));
@@ -172,12 +200,15 @@ public class WeeklyWinnerServiceImpl implements WeeklyWinnerService {
 				+ "--\n"
 				+ "Want to stop these emails? Unsubscribe: COMING SOON";
 		String htmlBody = renderHtml(league.getName(), names, winners.size() > 1, scoreText, weeksOnTop, joke);
+		return new WeeklyEmail(subject, plainTextBody, htmlBody);
+	}
 
+	private void emailAllMembers(League league, WeeklyEmail email) {
 		leagueUserRepository.findByLeague(league).stream()
 				.map(LeagueUser::getUser)
 				.forEach(user -> {
 					try {
-						emailService.sendHtmlEmail(subject, plainTextBody, htmlBody, user);
+						emailService.sendHtmlEmail(email.subject(), email.plainTextBody(), email.htmlBody(), user);
 					} catch (Exception e) {
 						LOG.warn("Failed to send weekly winner email to {}", user.getEmail(), e);
 					}
