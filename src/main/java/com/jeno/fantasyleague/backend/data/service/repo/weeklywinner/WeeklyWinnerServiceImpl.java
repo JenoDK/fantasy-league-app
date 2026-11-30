@@ -57,7 +57,6 @@ public class WeeklyWinnerServiceImpl implements WeeklyWinnerService {
 
 	// Kept short and literal so they work for people who don't speak English as a first language.
 	private static final List<String> JOKES = List.of(
-			"Why can't you play football in the jungle? Too many cheetahs.",
 			"Why was Cinderella so bad at football? Her coach was a pumpkin.",
 			"Why are fish bad at football? They are afraid of the net.",
 			"What do footballers and magicians have in common? They both do hat tricks.",
@@ -66,18 +65,19 @@ public class WeeklyWinnerServiceImpl implements WeeklyWinnerService {
 			"Why don't skeletons play football? They have no body to play with.",
 			"What did the ball say to the footballer? \"I get a kick out of you.\"");
 
-	// Used once every joke above has been sent once.
+	// Used once every joke above has been sent once. The last ones need more English wordplay.
 	private static final List<String> BACKUP_JOKES = List.of(
-			"Why did the chicken get a red card? Fowl play.",
 			"Where do footballers go dancing? To the foot-ball.",
 			"Why was the football pitch so wet? The players kept dribbling.",
 			"What is a ghost's favourite position? Ghoulkeeper.",
 			"Why did the footballer bring string to the match? To tie up the game.",
-			"What do you call a pig that plays football? A ball hog.",
 			"Why do grasshoppers love football? They watch cricket the rest of the year. Never mind.",
 			"Why did the goalkeeper join the bakery? He was great with rolls.",
 			"Why did the striker bring a suitcase? He was told he was going on a long run.",
-			"Why is a football stadium always cold? Too many fans.");
+			"Why is a football stadium always cold? Too many fans.",
+			"Why can't you play football in the jungle? Too many cheetahs.",
+			"Why did the chicken get a red card? Fowl play.",
+			"What do you call a pig that plays football? A ball hog.");
 
 	private static final List<String> ALL_JOKES = Stream.concat(JOKES.stream(), BACKUP_JOKES.stream())
 			.collect(Collectors.toUnmodifiableList());
